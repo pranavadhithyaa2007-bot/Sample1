@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Coin Magnet</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app">
+    <canvas id="gameCanvas" aria-label="Coin Magnet Arcade Game"></canvas>
+
+    <!-- HUD -->
+    <div id="hud" class="hud hidden">
+      <div class="hud-left">
+        <div class="stat">
+          <span class="label">SCORE</span>
+          <span id="scoreValue" class="value">0</span>
+        </div>
+        <div class="stat small">
+          <span class="label">BEST</span>
+          <span id="bestValue" class="value">0</span>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="comboBadge" class="combo-badge hidden">x1</div>
+        <div class="energy-wrap" title="Magnet Pulse Energy (Hold Space / Click)">
+          <span class="label">PULSE</span>
+          <div class="energy-bar">
+            <div id="energyFill" class="energy-fill"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div id="livesDisplay" class="lives" aria-label="Lives"></div>
+        <div class="stat small wave-stat">
+          <span class="label">WAVE</span>
+          <span id="waveValue" class="value">1</span>
+        </div>
+        <button id="muteBtn" class="icon-btn" type="button" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+        <button id="pauseBtn" class="icon-btn" type="button" title="Pause (P / Esc)" aria-label="Pause">⏸</button>
+      </div>
+    </div>
+
+    <!-- Start Overlay -->
+    <div id="startOverlay" class="overlay">
+      <div class="card">
+        <div class="logo-icon" aria-hidden="true">🧲</div>
+        <h1 class="title">COIN <span>MAGNET</span></h1>
+        <p class="subtitle">Pull in the gold. Dodge the voltage.</p>
+
+        <div class="controls-grid">
+          <div class="ctrl"><kbd>Mouse</kbd> / <kbd>WASD</kbd><span>Move Magnet</span></div>
+          <div class="ctrl"><kbd>Click</kbd> / <kbd>Space</kbd><span>Boost Pull</span></div>
+          <div class="ctrl"><kbd>P</kbd> / <kbd>Esc</kbd><span>Pause</span></div>
+        </div>
+
+        <div class="legend">
+          <span class="pill coin">● Coins</span>
+          <span class="pill hazard">⚡ Hazards</span>
+          <span class="pill shield">🛡 Shield</span>
+          <span class="pill boost">✦ Overcharge</span>
+        </div>
+
+        <button id="startBtn" class="btn primary" type="button">PLAY</button>
+        <div class="best-line">High Score: <strong id="startBest">0</strong></div>
+      </div>
+    </div>
+
+    <!-- Pause Overlay -->
+    <div id="pauseOverlay" class="overlay hidden">
+      <div class="card compact">
+        <h2 class="title small">PAUSED</h2>
+        <div class="btn-row">
+          <button id="resumeBtn" class="btn primary" type="button">RESUME</button>
+          <button id="restartPauseBtn" class="btn secondary" type="button">RESTART</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="gameOverOverlay" class="overlay hidden">
+      <div class="card compact">
+        <h2 class="title small danger">SHORT CIRCUIT!</h2>
+        <div class="summary-grid">
+          <div class="summary-item">
+            <span class="label">SCORE</span>
+            <span id="finalScore" class="value big">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="label">BEST</span>
+            <span id="finalBest" class="value big">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="label">COINS</span>
+            <span id="finalCoins" class="value">0</span>
+          </div>
+          <div class="summary-item">
+            <span class="label">MAX COMBO</span>
+            <span id="finalCombo" class="value">x1</span>
+          </div>
+        </div>
+        <div id="newBestTag" class="new-best hidden">NEW HIGH SCORE!</div>
+        <button id="retryBtn" class="btn primary" type="button">PLAY AGAIN</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
