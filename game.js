@@ -104,6 +104,105 @@
   let height = 0;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
 
+  // Single-screen level geometry (walls & platforms)
+  const WALL_T = 22;
+  let platforms = [];
+  let bgShapes = [];
+
+  function buildLevel() {
+    platforms = [];
+    const topY = 64;
+    const playW = width - WALL_T * 2;
+    const playH = height - topY - WALL_T;
+    const cx = width / 2;
+    const cy = topY + playH / 2;
+
+    const addPlat = (rx, ry, rw, rh, color, topColor, rimColor) => {
+      const w = clamp(playW * rw, 84, 280);
+      const h = clamp(playH * rh, 24, 38);
+      platforms.push({
+        x: WALL_T + playW * rx - w / 2,
+        y: topY + playH * ry - h / 2,
+        w, h,
+        color,
+        topColor,
+        rimColor
+      });
+    };
+
+    // Colourful symmetrical single-screen arcade layout
+    // Upper left & right ledges
+    addPlat(0.20, 0.24, 0.20, 0.055, "#ff6b6b", "#ffb3b3", "#c92a2a");
+    addPlat(0.80, 0.24, 0.20, 0.055, "#ff6b6b", "#ffb3b3", "#c92a2a");
+
+    // Center raised bridge
+    addPlat(0.50, 0.36, 0.24, 0.058, "#f59e0b", "#fde68a", "#b45309");
+
+    // Side mid-level shelves
+    addPlat(0.14, 0.56, 0.16, 0.055, "#10b981", "#a7f3d0", "#047857");
+    addPlat(0.86, 0.56, 0.16, 0.055, "#10b981", "#a7f3d0", "#047857");
+
+    // Lower center twin bumpers
+    addPlat(0.35, 0.76, 0.17, 0.055, "#06b6d4", "#a5f3fc", "#0e7490");
+    addPlat(0.65, 0.76, 0.17, 0.055, "#06b6d4", "#a5f3fc", "#0e7490");
+
+    // Decorative soft background shapes (clouds/bokeh)
+    bgShapes = [
+      { x: cx - playW * 0.32, y: cy - playH * 0.28, r: 90, c: "rgba(255,255,255,0.10)" },
+      { x: cx + playW * 0.28, y: cy - playH * 0.22, r: 110, c: "rgba(255,244,180,0.11)" },
+      { x: cx, y: cy + playH * 0.18, r: 140, c: "rgba(56,232,255,0.09)" },
+      { x: cx - playW * 0.35, y: cy + playH * 0.30, r: 75, c: "rgba(255,107,107,0.09)" },
+      { x: cx + playW * 0.36, y: cy + playH * 0.26, r: 85, c: "rgba(52,211,153,0.10)" }
+    ];
+  }
+
+  function resolveCircleRect(entity, rect, bounce = 0.65) {
+    const closestX = clamp(entity.x, rect.x, rect.x + rect.w);
+    const closestY = clamp(entity.y, rect.y, rect.y + rect.h);
+    const dx = entity.x - closestX;
+    const dy = entity.y - closestY;
+    const dSq = dx * dx + dy * dy;
+    if (dSq >= entity.radius * entity.radius) return false;
+
+    const d = Math.sqrt(dSq);
+    let nx = 0, ny = -1;
+    let overlap = entity.radius - d;
+    if (d > 0.0001) {
+      nx = dx / d;
+      ny = dy / d;
+    } else {
+      // Inside rect: push out along shallowest axis
+      const left = entity.x - rect.x;
+      const right = rect.x + rect.w - entity.x;
+      const top = entity.y - rect.y;
+      const bottom = rect.y + rect.h - entity.y;
+      const minEdge = Math.min(left, right, top, bottom);
+      if (minEdge === left) { nx = -1; ny = 0; overlap = left + entity.radius; }
+      else if (minEdge === right) { nx = 1; ny = 0; overlap = right + entity.radius; }
+      else if (minEdge === top) { nx = 0; ny = -1; overlap = top + entity.radius; }
+      else { nx = 0; ny = 1; overlap = bottom + entity.radius; }
+    }
+
+    entity.x += nx * overlap;
+    entity.y += ny * overlap;
+
+    const dot = entity.vx * nx + entity.vy * ny;
+    if (dot < 0) {
+      entity.vx -= (1 + bounce) * dot * nx;
+      entity.vy -= (1 + bounce) * dot * ny;
+    }
+    return true;
+  }
+
+  function isInsideAnyPlatform(x, y, pad = 12) {
+    for (const p of platforms) {
+      if (x > p.x - pad && x < p.x + p.w + pad && y > p.y - pad && y < p.y + p.h + pad) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   function resize() {
     width = window.innerWidth;
     height = window.innerHeight;
@@ -111,6 +210,7 @@
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    buildLevel();
   }
   window.addEventListener("resize", resize);
   resize();
@@ -267,21 +367,59 @@
   }
 
   function spawnCoinCluster() {
-    const margin = 65;
-    const count = Math.random() < 0.35 ? Math.floor(rand(3, 6)) : 1;
-    const cx = rand(margin, Math.max(margin + 1, width - margin));
-    const cy = rand(margin + 40, Math.max(margin + 41, height - margin));
+    const margin = WALL_T + 38;
+    const count = Math.random() < 0.45 ? Math.floor(rand(3, 6)) : 1;
+    let cx = width / 2;
+    let cy = height / 2;
+
+    // 50% chance to place coins neatly above a colourful platform
+    if (platforms.length > 0 && Math.random() < 0.5) {
+      const p = platforms[Math.floor(Math.random() * platforms.length)];
+      cx = clamp(p.x + rand(20, p.w - 20), margin, width - margin);
+      cy = clamp(p.y - 28, 86, height - margin);
+      for (let i = 0; i < count; i++) {
+        const tierIdx = count > 1 && i > 0 ? Math.min(2, pickCoinTier()) : pickCoinTier();
+        const t = COIN_TIERS[tierIdx];
+        const spacing = count > 1 ? (p.w - 32) / Math.max(1, count - 1) : 0;
+        const px = count > 1 ? p.x + 16 + i * spacing : cx;
+        coins.push({
+          x: clamp(px, margin, width - margin),
+          y: clamp(p.y - 26 - Math.sin((i / Math.max(1, count - 1)) * Math.PI) * 10, 86, height - margin),
+          vx: rand(-10, 10),
+          vy: rand(-10, 10),
+          radius: t.radius,
+          tier: tierIdx,
+          value: t.value,
+          color: t.color,
+          rim: t.rim,
+          shine: t.shine,
+          phase: Math.random() * Math.PI * 2,
+          life: rand(12, 18),
+          magnetized: false
+        });
+      }
+      return;
+    }
+
+    for (let tries = 0; tries < 10; tries++) {
+      cx = rand(margin, Math.max(margin + 1, width - margin));
+      cy = rand(88, Math.max(89, height - margin));
+      if (!isInsideAnyPlatform(cx, cy, 22)) break;
+    }
 
     for (let i = 0; i < count; i++) {
       const tierIdx = count > 1 && i > 0 ? Math.min(2, pickCoinTier()) : pickCoinTier();
       const t = COIN_TIERS[tierIdx];
-      const ox = count > 1 ? rand(-48, 48) : 0;
-      const oy = count > 1 ? rand(-48, 48) : 0;
+      const ox = count > 1 ? rand(-44, 44) : 0;
+      const oy = count > 1 ? rand(-32, 32) : 0;
+      let px = clamp(cx + ox, margin, width - margin);
+      let py = clamp(cy + oy, 86, height - margin);
+      if (isInsideAnyPlatform(px, py, 14)) py -= 34;
       coins.push({
-        x: clamp(cx + ox, 32, width - 32),
-        y: clamp(cy + oy, 72, height - 32),
-        vx: rand(-22, 22),
-        vy: rand(-22, 22),
+        x: px,
+        y: clamp(py, 86, height - margin),
+        vx: rand(-20, 20),
+        vy: rand(-20, 20),
         radius: t.radius,
         tier: tierIdx,
         value: t.value,
@@ -597,9 +735,12 @@
       player.y += player.vy * dt;
     }
 
-    // Clamp to arena
-    player.x = clamp(player.x, player.radius + 8, width - player.radius - 8);
-    player.y = clamp(player.y, player.radius + 54, height - player.radius - 8);
+    // Clamp to arena walls & bounce off platforms
+    player.x = clamp(player.x, WALL_T + player.radius, width - WALL_T - player.radius);
+    player.y = clamp(player.y, 64 + player.radius, height - WALL_T - player.radius);
+    for (const plat of platforms) {
+      resolveCircleRect(player, plat, 0.25);
+    }
 
     const speed = Math.hypot(player.vx, player.vy);
     if (speed > 25) {
@@ -676,11 +817,14 @@
       c.x += c.vx * dt;
       c.y += c.vy * dt;
 
-      // Soft wall bounce
-      if (c.x < c.radius + 6) { c.x = c.radius + 6; c.vx = Math.abs(c.vx); }
-      if (c.x > width - c.radius - 6) { c.x = width - c.radius - 6; c.vx = -Math.abs(c.vx); }
-      if (c.y < c.radius + 54) { c.y = c.radius + 54; c.vy = Math.abs(c.vy); }
-      if (c.y > height - c.radius - 6) { c.y = height - c.radius - 6; c.vy = -Math.abs(c.vy); }
+      // Bounce off arena walls & platforms
+      if (c.x < WALL_T + c.radius) { c.x = WALL_T + c.radius; c.vx = Math.abs(c.vx); }
+      if (c.x > width - WALL_T - c.radius) { c.x = width - WALL_T - c.radius; c.vx = -Math.abs(c.vx); }
+      if (c.y < 64 + c.radius) { c.y = 64 + c.radius; c.vy = Math.abs(c.vy); }
+      if (c.y > height - WALL_T - c.radius) { c.y = height - WALL_T - c.radius; c.vy = -Math.abs(c.vy); }
+      for (const plat of platforms) {
+        if (!c.magnetized) resolveCircleRect(c, plat, 0.6);
+      }
 
       // Collect
       if (d < player.radius + c.radius + 4) {
@@ -753,11 +897,14 @@
       h.x += h.vx * dt;
       h.y += h.vy * dt;
 
-      // Bounce off arena edges
-      if (h.x < h.radius + 4) { h.x = h.radius + 4; h.vx = Math.abs(h.vx); }
-      if (h.x > width - h.radius - 4) { h.x = width - h.radius - 4; h.vx = -Math.abs(h.vx); }
-      if (h.y < h.radius + 54) { h.y = h.radius + 54; h.vy = Math.abs(h.vy); }
-      if (h.y > height - h.radius - 4) { h.y = height - h.radius - 4; h.vy = -Math.abs(h.vy); }
+      // Bounce off arena walls & platforms
+      if (h.x < WALL_T + h.radius) { h.x = WALL_T + h.radius; h.vx = Math.abs(h.vx); }
+      if (h.x > width - WALL_T - h.radius) { h.x = width - WALL_T - h.radius; h.vx = -Math.abs(h.vx); }
+      if (h.y < 64 + h.radius) { h.y = 64 + h.radius; h.vy = Math.abs(h.vy); }
+      if (h.y > height - WALL_T - h.radius) { h.y = height - WALL_T - h.radius; h.vy = -Math.abs(h.vy); }
+      for (const plat of platforms) {
+        resolveCircleRect(h, plat, 1.0);
+      }
 
       if (dist(h.x, h.y, player.x, player.y) < player.radius + h.radius - 5) {
         hurtPlayer(h.x, h.y);
@@ -814,19 +961,92 @@
 
   // Drawing Helpers
   function drawGrid() {
+    // Colourful sky-arcade backdrop
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, "#1e3a8a");
+    sky.addColorStop(0.5, "#312e81");
+    sky.addColorStop(1, "#0f172a");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+
+    // Soft floating bokeh shapes
+    for (const s of bgShapes) {
+      ctx.fillStyle = s.c;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y + Math.sin(bgPulse * 0.7 + s.x * 0.01) * 10, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Subtle diagonal tile grid
     const step = 48;
-    ctx.strokeStyle = "rgba(86, 130, 210, 0.08)";
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 0; x < width; x += step) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, height);
+    for (let x = WALL_T; x < width - WALL_T; x += step) {
+      ctx.moveTo(x, 64);
+      ctx.lineTo(x, height - WALL_T);
     }
-    for (let y = 0; y < height; y += step) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y);
+    for (let y = 64; y < height - WALL_T; y += step) {
+      ctx.moveTo(WALL_T, y);
+      ctx.lineTo(width - WALL_T, y);
     }
     ctx.stroke();
+  }
+
+  function drawWallsAndPlatforms() {
+    // Outer Arena Walls
+    const wallGrad = ctx.createLinearGradient(0, 0, width, height);
+    wallGrad.addColorStop(0, "#6366f1");
+    wallGrad.addColorStop(0.5, "#8b5cf6");
+    wallGrad.addColorStop(1, "#ec4899");
+    ctx.fillStyle = wallGrad;
+
+    // Left, Right, Bottom walls + Top HUD rail
+    ctx.fillRect(0, 56, WALL_T, height - 56);
+    ctx.fillRect(width - WALL_T, 56, WALL_T, height - 56);
+    ctx.fillRect(0, height - WALL_T, width, WALL_T);
+    ctx.fillRect(0, 56, width, 8);
+
+    // Inner bright trim border
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.35)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(WALL_T, 64, width - WALL_T * 2, height - 64 - WALL_T);
+
+    // Colourful Platforms
+    for (const p of platforms) {
+      const r = 10;
+      ctx.save();
+
+      // Drop shadow
+      ctx.fillStyle = "rgba(0, 0, 0, 0.32)";
+      ctx.beginPath();
+      ctx.roundRect(p.x + 4, p.y + 7, p.w, p.h, r);
+      ctx.fill();
+
+      // Main platform body
+      ctx.fillStyle = p.color;
+      ctx.strokeStyle = p.rimColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.roundRect(p.x, p.y, p.w, p.h, r);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glossy top strip
+      ctx.fillStyle = p.topColor;
+      ctx.beginPath();
+      ctx.roundRect(p.x + 5, p.y + 4, p.w - 10, Math.max(6, p.h * 0.28), 6);
+      ctx.fill();
+
+      // Corner rivets
+      ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+      ctx.beginPath();
+      ctx.arc(p.x + 12, p.y + p.h / 2 + 2, 2.5, 0, Math.PI * 2);
+      ctx.arc(p.x + p.w - 12, p.y + p.h / 2 + 2, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
   }
 
   function drawLightning(x1, y1, x2, y2, segments = 10, jitter = 14, color = "#67e8f9", lw = 3) {
@@ -1143,6 +1363,7 @@
 
     ctx.clearRect(-20, -20, width + 40, height + 40);
     drawGrid();
+    drawWallsAndPlatforms();
 
     if (state !== STATE.MENU) {
       drawArcs();
